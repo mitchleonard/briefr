@@ -3,12 +3,12 @@
 
 const CONFIG = {
   // Your Supabase project URL (from Project Settings > API)
-  SUPABASE_URL: 'https://YOUR_PROJECT_ID.supabase.co',
+  SUPABASE_URL: 'https://fhivrdppewofjxioppdo.supabase.co',
 
   // Your Supabase anon/public key (from Project Settings > API)
-  SUPABASE_ANON_KEY: 'YOUR_SUPABASE_ANON_KEY',
+  SUPABASE_ANON_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZoaXZyZHBwZXdvZmp4aW9wcGRvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzUwMDgyMjMsImV4cCI6MjA5MDU4NDIyM30.32QnWr9ZjUgzW5znxb3kADaiQmq-KFd1WhJ76zs4bP0',
 
   // Your user ID from Supabase (Authentication > Users)
   // For multi-user mode, this can be removed and auth will be required
-  USER_ID: 'YOUR_USER_ID',
+  USER_ID: '580c3def-e18a-442f-9e4d-92cadcb62ae7',
 };

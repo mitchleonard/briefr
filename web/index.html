@@ -4,9 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#6366f1">
-  <meta name="description" content="Your personal reading stash">
+  <meta name="description" content="Your personal read-it-later app">
 
-  <title>Stash</title>
+  <title>briefr</title>
 
   <!-- PWA -->
   <link rel="manifest" href="manifest.json">
@@ -26,9 +26,9 @@
     <div id="auth-screen" class="screen">
       <div class="auth-container">
         <div class="logo">
-          <div class="logo-icon">S</div>
-          <h1>Stash</h1>
-          <p>Your personal reading stash</p>
+          <div class="logo-icon">b</div>
+          <h1>briefr</h1>
+          <p>Your personal read-it-later app</p>
         </div>
 
         <form id="auth-form">
@@ -50,8 +50,8 @@
       <!-- Sidebar -->
       <aside class="sidebar">
         <div class="sidebar-header">
-          <div class="logo-small">S</div>
-          <span>Stash</span>
+          <div class="logo-small">b</div>
+          <span>briefr</span>
         </div>
 
         <nav class="nav">
@@ -75,13 +75,6 @@
               <polyline points="14 2 14 8 20 8"></polyline>
             </svg>
             Articles
-          </a>
-          <a href="#" class="nav-item" data-view="kindle">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
-              <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
-            </svg>
-            Kindle
           </a>
           <a href="#" class="nav-item" data-view="archived">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -120,11 +113,6 @@
           <div id="tags-list" class="tags-cloud"></div>
         </div>
 
-        <div class="nav-section">
-          <h3>Import</h3>
-          <button class="add-folder-btn" id="kindle-import-btn">Import Kindle</button>
-        </div>
-
         <div class="sidebar-footer">
           <button class="theme-toggle" id="theme-toggle">
             <svg class="sun-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -160,7 +148,7 @@
             Sign Out
           </button>
           <div class="credits">
-            Made by <a href="https://kevinroose.com" target="_blank">Kevin Roose</a><br>
+            Made by <a href="https://mitchleonard.com" target="_blank">Mitch Leonard</a><br>
             Built with <a href="https://claude.ai/claude-code" target="_blank">Claude Code</a>
           </div>
         </div>
@@ -175,7 +163,7 @@
               <circle cx="11" cy="11" r="8"></circle>
               <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
             </svg>
-            <input type="text" id="search-input" placeholder="Search your stash...">
+            <input type="text" id="search-input" placeholder="Search your saves...">
           </div>
           <button class="btn icon" id="mobile-menu-btn">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -301,60 +289,6 @@
       <!-- Will be populated by JS -->
     </div>
 
-    <!-- Kindle Import Modal -->
-    <div id="kindle-import-modal" class="modal hidden">
-      <div class="modal-overlay"></div>
-      <div class="modal-content">
-        <div class="modal-header">
-          <h2>Import Kindle Highlights</h2>
-          <button class="btn icon modal-close-btn">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <line x1="18" y1="6" x2="6" y2="18"></line>
-              <line x1="6" y1="6" x2="18" y2="18"></line>
-            </svg>
-          </button>
-        </div>
-        <div class="modal-body">
-          <div id="kindle-dropzone" class="dropzone">
-            <div class="dropzone-content">
-              <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                <polyline points="17 8 12 3 7 8"></polyline>
-                <line x1="12" y1="3" x2="12" y2="15"></line>
-              </svg>
-              <p>Drag and drop your <strong>My Clippings.txt</strong> file here</p>
-              <span class="dropzone-hint">or click to browse</span>
-            </div>
-            <input type="file" id="kindle-file-input" accept=".txt" hidden>
-          </div>
-          <p class="import-help">
-            Find this file on your Kindle device at <code>/documents/My Clippings.txt</code>
-          </p>
-          <div id="kindle-import-preview" class="import-preview hidden">
-            <div class="import-stats">
-              <div class="import-stat">
-                <span class="import-stat-value" id="import-total">0</span>
-                <span class="import-stat-label">highlights found</span>
-              </div>
-              <div class="import-stat">
-                <span class="import-stat-value" id="import-books">0</span>
-                <span class="import-stat-label">books</span>
-              </div>
-              <div class="import-stat">
-                <span class="import-stat-value" id="import-duplicates">0</span>
-                <span class="import-stat-label">duplicates</span>
-              </div>
-            </div>
-            <div class="import-books-list" id="import-books-list"></div>
-          </div>
-        </div>
-        <div class="modal-footer hidden" id="kindle-import-footer">
-          <button class="btn secondary" id="kindle-cancel-btn">Cancel</button>
-          <button class="btn primary" id="kindle-confirm-btn">Import Highlights</button>
-        </div>
-      </div>
-    </div>
-
     <!-- Digest Settings Modal -->
     <div id="digest-modal" class="modal hidden">
       <div class="modal-overlay"></div>
@@ -369,7 +303,7 @@
           </button>
         </div>
         <div class="modal-body">
-          <p class="digest-description">Get a weekly email with summaries of everything you saved, plus random Kindle highlights to revisit.</p>
+          <p class="digest-description">Get a weekly email with summaries of everything you saved.</p>
 
           <div class="digest-form">
             <div class="form-group">

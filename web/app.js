@@ -1,15 +1,13 @@
-// Stash Web App (Single-user mode - no auth required)
+// briefr Web App
 class StashApp {
   constructor() {
     this.supabase = null;
-    this.user = { id: CONFIG.USER_ID }; // Hardcoded single user
+    this.user = null;
     this.currentView = 'all';
     this.currentSave = null;
     this.saves = [];
     this.tags = [];
     this.folders = [];
-    this.pendingKindleImport = null; // Stores parsed highlights before import
-
     // Audio player state
     this.audio = null;
     this.isPlaying = false;
@@ -27,16 +25,34 @@ class StashApp {
     // Load theme preference
     this.loadTheme();
 
-    // Skip auth - go straight to main screen
-    this.showMainScreen();
-    this.loadData();
+    // Check for existing session
+    const { data: { session } } = await this.supabase.auth.getSession();
+    if (session) {
+      this.user = session.user;
+      this.showMainScreen();
+      this.loadData();
+    } else {
+      this.showAuthScreen();
+    }
+
+    // Listen for auth changes
+    this.supabase.auth.onAuthStateChange((event, session) => {
+      if (session) {
+        this.user = session.user;
+        this.showMainScreen();
+        this.loadData();
+      } else {
+        this.user = null;
+        this.showAuthScreen();
+      }
+    });
 
     this.bindEvents();
   }
 
   // Theme Management
   loadTheme() {
-    const savedTheme = localStorage.getItem('stash-theme') || 'light';
+    const savedTheme = localStorage.getItem('briefr-theme') || 'light';
     document.documentElement.setAttribute('data-theme', savedTheme);
     this.updateThemeToggle(savedTheme);
   }
@@ -45,7 +61,7 @@ class StashApp {
     const current = document.documentElement.getAttribute('data-theme') || 'light';
     const newTheme = current === 'light' ? 'dark' : 'light';
     document.documentElement.setAttribute('data-theme', newTheme);
-    localStorage.setItem('stash-theme', newTheme);
+    localStorage.setItem('briefr-theme', newTheme);
     this.updateThemeToggle(newTheme);
   }
 
@@ -182,58 +198,6 @@ class StashApp {
         const rect = e.target.getBoundingClientRect();
         const percent = (e.clientX - rect.left) / rect.width;
         this.audio.currentTime = percent * this.audio.duration;
-      }
-    });
-
-    // Kindle Import
-    document.getElementById('kindle-import-btn').addEventListener('click', () => {
-      this.showKindleImportModal();
-    });
-
-    const kindleModal = document.getElementById('kindle-import-modal');
-    const kindleDropzone = document.getElementById('kindle-dropzone');
-    const kindleFileInput = document.getElementById('kindle-file-input');
-
-    // Modal close handlers
-    kindleModal.querySelector('.modal-overlay').addEventListener('click', () => {
-      this.hideKindleImportModal();
-    });
-    kindleModal.querySelector('.modal-close-btn').addEventListener('click', () => {
-      this.hideKindleImportModal();
-    });
-    document.getElementById('kindle-cancel-btn').addEventListener('click', () => {
-      this.hideKindleImportModal();
-    });
-    document.getElementById('kindle-confirm-btn').addEventListener('click', () => {
-      this.confirmKindleImport();
-    });
-
-    // Dropzone interactions
-    kindleDropzone.addEventListener('click', () => {
-      kindleFileInput.click();
-    });
-
-    kindleFileInput.addEventListener('change', (e) => {
-      if (e.target.files.length > 0) {
-        this.handleKindleFile(e.target.files[0]);
-      }
-    });
-
-    // Drag and drop
-    kindleDropzone.addEventListener('dragover', (e) => {
-      e.preventDefault();
-      kindleDropzone.classList.add('dragover');
-    });
-
-    kindleDropzone.addEventListener('dragleave', () => {
-      kindleDropzone.classList.remove('dragover');
-    });
-
-    kindleDropzone.addEventListener('drop', (e) => {
-      e.preventDefault();
-      kindleDropzone.classList.remove('dragover');
-      if (e.dataTransfer.files.length > 0) {
-        this.handleKindleFile(e.dataTransfer.files[0]);
       }
     });
 
@@ -662,7 +626,6 @@ class StashApp {
       all: 'All Saves',
       highlights: 'Highlights',
       articles: 'Articles',
-      kindle: 'Kindle Highlights',
       archived: 'Archived',
       stats: 'Stats',
     };
@@ -670,8 +633,6 @@ class StashApp {
 
     if (view === 'stats') {
       this.showStats();
-    } else if (view === 'kindle') {
-      this.loadKindleHighlights();
     } else {
       this.loadSaves();
     }
@@ -1023,399 +984,6 @@ class StashApp {
     `;
   }
 
-  // Kindle Highlights View
-  async loadKindleHighlights() {
-    const container = document.getElementById('saves-container');
-    const loading = document.getElementById('loading');
-    const empty = document.getElementById('empty-state');
-
-    loading.classList.remove('hidden');
-    container.innerHTML = '';
-
-    const { data, error } = await this.supabase
-      .from('saves')
-      .select('*')
-      .eq('source', 'kindle')
-      .order('title', { ascending: true });
-
-    loading.classList.add('hidden');
-
-    if (error) {
-      console.error('Error loading Kindle highlights:', error);
-      return;
-    }
-
-    if (!data || data.length === 0) {
-      empty.classList.remove('hidden');
-      document.querySelector('.empty-icon').textContent = '📚';
-      document.querySelector('.empty-state h3').textContent = 'No Kindle highlights yet';
-      document.querySelector('.empty-state p').textContent = 'Import your Kindle highlights using the "Import Kindle" button in the sidebar, or sync from the Chrome extension.';
-      return;
-    }
-
-    empty.classList.add('hidden');
-
-    // Group by book title
-    const books = {};
-    data.forEach(save => {
-      const key = save.title || 'Unknown Book';
-      if (!books[key]) {
-        books[key] = {
-          title: save.title,
-          author: save.author,
-          highlights: [],
-        };
-      }
-      books[key].highlights.push(save);
-    });
-
-    // Sort books by highlight count (most first)
-    const sortedBooks = Object.values(books).sort((a, b) => b.highlights.length - a.highlights.length);
-
-    this.renderKindleBooks(sortedBooks);
-  }
-
-  renderKindleBooks(books) {
-    const container = document.getElementById('saves-container');
-
-    container.innerHTML = `
-      <div class="kindle-stats">
-        <div class="kindle-stat">
-          <span class="kindle-stat-value">${books.reduce((sum, b) => sum + b.highlights.length, 0)}</span>
-          <span class="kindle-stat-label">highlights</span>
-        </div>
-        <div class="kindle-stat">
-          <span class="kindle-stat-value">${books.length}</span>
-          <span class="kindle-stat-label">books</span>
-        </div>
-        <button class="btn secondary kindle-clear-btn" id="clear-kindle-btn">Clear All Kindle Data</button>
-      </div>
-      <div class="kindle-books-grid">
-        ${books.map(book => `
-          <div class="kindle-book-card" data-title="${this.escapeHtml(book.title || '')}">
-            <div class="kindle-book-header">
-              <div class="kindle-book-icon">📖</div>
-              <div class="kindle-book-info">
-                <h3 class="kindle-book-title">${this.escapeHtml(book.title || 'Unknown Book')}</h3>
-                ${book.author ? `<p class="kindle-book-author">${this.escapeHtml(book.author)}</p>` : ''}
-              </div>
-              <span class="kindle-book-count">${book.highlights.length}</span>
-            </div>
-            <div class="kindle-highlights-preview">
-              ${book.highlights.slice(0, 3).map(h => `
-                <div class="kindle-highlight-snippet" data-id="${h.id}">
-                  "${this.escapeHtml(h.highlight?.substring(0, 150) || '')}${h.highlight?.length > 150 ? '...' : ''}"
-                </div>
-              `).join('')}
-              ${book.highlights.length > 3 ? `
-                <div class="kindle-more-highlights">+${book.highlights.length - 3} more highlights</div>
-              ` : ''}
-            </div>
-          </div>
-        `).join('')}
-      </div>
-    `;
-
-    // Bind click events to open highlights
-    container.querySelectorAll('.kindle-highlight-snippet').forEach(el => {
-      el.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const id = el.dataset.id;
-        const allHighlights = books.flatMap(b => b.highlights);
-        const save = allHighlights.find(s => s.id === id);
-        if (save) this.openReadingPane(save);
-      });
-    });
-
-    // Bind book card clicks to expand
-    container.querySelectorAll('.kindle-book-card').forEach(card => {
-      card.addEventListener('click', () => {
-        const title = card.dataset.title;
-        const book = books.find(b => (b.title || '') === title);
-        if (book) this.showBookHighlights(book);
-      });
-    });
-
-    // Clear Kindle data button
-    const clearBtn = document.getElementById('clear-kindle-btn');
-    if (clearBtn) {
-      clearBtn.addEventListener('click', () => this.clearKindleData());
-    }
-  }
-
-  async clearKindleData() {
-    const count = this.saves?.length || 0;
-    if (!confirm(`Delete all ${count} Kindle highlights? This cannot be undone.`)) {
-      return;
-    }
-
-    try {
-      const { error } = await this.supabase
-        .from('saves')
-        .delete()
-        .eq('source', 'kindle');
-
-      if (error) throw error;
-
-      alert('All Kindle data cleared. You can now re-sync from the Chrome extension.');
-      this.loadKindleHighlights();
-    } catch (err) {
-      console.error('Error clearing Kindle data:', err);
-      alert('Failed to clear data: ' + err.message);
-    }
-  }
-
-  showBookHighlights(book) {
-    const container = document.getElementById('saves-container');
-
-    container.innerHTML = `
-      <div class="kindle-book-detail">
-        <button class="btn secondary kindle-back-btn">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M19 12H5M12 19l-7-7 7-7"/>
-          </svg>
-          Back to all books
-        </button>
-        <div class="kindle-book-detail-header">
-          <div class="kindle-book-icon-large">📖</div>
-          <div>
-            <h2>${this.escapeHtml(book.title || 'Unknown Book')}</h2>
-            ${book.author ? `<p class="kindle-book-author">${this.escapeHtml(book.author)}</p>` : ''}
-            <p class="kindle-book-meta">${book.highlights.length} highlights</p>
-          </div>
-        </div>
-        <div class="kindle-highlights-list">
-          ${book.highlights.map(h => `
-            <div class="kindle-highlight-card" data-id="${h.id}">
-              <div class="kindle-highlight-text">"${this.escapeHtml(h.highlight || '')}"</div>
-              <div class="kindle-highlight-meta">
-                ${new Date(h.created_at).toLocaleDateString()}
-              </div>
-            </div>
-          `).join('')}
-        </div>
-      </div>
-    `;
-
-    // Back button
-    container.querySelector('.kindle-back-btn').addEventListener('click', () => {
-      this.loadKindleHighlights();
-    });
-
-    // Highlight clicks
-    container.querySelectorAll('.kindle-highlight-card').forEach(el => {
-      el.addEventListener('click', () => {
-        const id = el.dataset.id;
-        const save = book.highlights.find(s => s.id === id);
-        if (save) this.openReadingPane(save);
-      });
-    });
-  }
-
-  // Kindle Import Methods
-  showKindleImportModal() {
-    const modal = document.getElementById('kindle-import-modal');
-    modal.classList.remove('hidden');
-    this.resetKindleImportModal();
-  }
-
-  hideKindleImportModal() {
-    const modal = document.getElementById('kindle-import-modal');
-    modal.classList.add('hidden');
-    this.resetKindleImportModal();
-  }
-
-  resetKindleImportModal() {
-    this.pendingKindleImport = null;
-    document.getElementById('kindle-file-input').value = '';
-    document.getElementById('kindle-import-preview').classList.add('hidden');
-    document.getElementById('kindle-import-footer').classList.add('hidden');
-    const dropzone = document.getElementById('kindle-dropzone');
-    dropzone.classList.remove('success', 'processing');
-  }
-
-  async handleKindleFile(file) {
-    if (!file.name.endsWith('.txt')) {
-      alert('Please upload a .txt file (My Clippings.txt from your Kindle)');
-      return;
-    }
-
-    const dropzone = document.getElementById('kindle-dropzone');
-    dropzone.classList.add('processing');
-
-    try {
-      const content = await file.text();
-      const highlights = this.parseMyClippings(content);
-
-      if (highlights.length === 0) {
-        alert('No highlights found in this file. Make sure it\'s a valid My Clippings.txt file.');
-        dropzone.classList.remove('processing');
-        return;
-      }
-
-      // Check for duplicates against existing saves
-      const { data: existingSaves } = await this.supabase
-        .from('saves')
-        .select('highlight, title')
-        .not('highlight', 'is', null);
-
-      const existingSet = new Set(
-        (existingSaves || []).map(s => `${s.highlight}|||${s.title}`)
-      );
-
-      let duplicateCount = 0;
-      const newHighlights = highlights.filter(h => {
-        const key = `${h.highlight}|||${h.title}`;
-        if (existingSet.has(key)) {
-          duplicateCount++;
-          return false;
-        }
-        return true;
-      });
-
-      this.pendingKindleImport = newHighlights;
-
-      // Group by book for display
-      const bookCounts = {};
-      newHighlights.forEach(h => {
-        const key = h.title;
-        if (!bookCounts[key]) {
-          bookCounts[key] = { title: h.title, author: h.author, count: 0 };
-        }
-        bookCounts[key].count++;
-      });
-
-      // Update UI
-      dropzone.classList.remove('processing');
-      dropzone.classList.add('success');
-
-      document.getElementById('import-total').textContent = newHighlights.length;
-      document.getElementById('import-books').textContent = Object.keys(bookCounts).length;
-      document.getElementById('import-duplicates').textContent = duplicateCount;
-
-      const booksList = document.getElementById('import-books-list');
-      booksList.innerHTML = Object.values(bookCounts)
-        .sort((a, b) => b.count - a.count)
-        .map(book => `
-          <div class="import-book-item">
-            <div>
-              <div class="import-book-title">${this.escapeHtml(book.title)}</div>
-              ${book.author ? `<div class="import-book-author">${this.escapeHtml(book.author)}</div>` : ''}
-            </div>
-            <span class="import-book-count">${book.count}</span>
-          </div>
-        `).join('');
-
-      document.getElementById('kindle-import-preview').classList.remove('hidden');
-      document.getElementById('kindle-import-footer').classList.remove('hidden');
-
-    } catch (error) {
-      console.error('Error parsing Kindle file:', error);
-      alert('Error reading the file. Please try again.');
-      dropzone.classList.remove('processing');
-    }
-  }
-
-  parseMyClippings(content) {
-    // Split by the Kindle clipping delimiter
-    const clippings = content.split('==========').filter(c => c.trim());
-    const highlights = [];
-
-    for (const clipping of clippings) {
-      const lines = clipping.trim().split('\n').filter(l => l.trim());
-      if (lines.length < 3) continue;
-
-      // First line: Book Title (Author)
-      const titleLine = lines[0].trim();
-      let title = titleLine;
-      let author = null;
-
-      // Extract author from parentheses at the end
-      const authorMatch = titleLine.match(/^(.+?)\s*\(([^)]+)\)\s*$/);
-      if (authorMatch) {
-        title = authorMatch[1].trim();
-        author = authorMatch[2].trim();
-      }
-
-      // Second line: metadata (type, location, date)
-      const metaLine = lines[1].trim();
-
-      // Check if this is a highlight (not a bookmark or note)
-      if (!metaLine.toLowerCase().includes('highlight')) {
-        continue; // Skip bookmarks and notes
-      }
-
-      // Extract date from metadata line
-      let addedAt = null;
-      const dateMatch = metaLine.match(/Added on (.+)$/i);
-      if (dateMatch) {
-        try {
-          addedAt = new Date(dateMatch[1]).toISOString();
-        } catch (e) {
-          // Ignore date parsing errors
-        }
-      }
-
-      // Remaining lines are the highlight text
-      const highlightText = lines.slice(2).join('\n').trim();
-
-      if (!highlightText) continue;
-
-      highlights.push({
-        title,
-        author,
-        highlight: highlightText,
-        addedAt,
-      });
-    }
-
-    return highlights;
-  }
-
-  async confirmKindleImport() {
-    if (!this.pendingKindleImport || this.pendingKindleImport.length === 0) {
-      this.hideKindleImportModal();
-      return;
-    }
-
-    const confirmBtn = document.getElementById('kindle-confirm-btn');
-    confirmBtn.disabled = true;
-    confirmBtn.textContent = 'Importing...';
-
-    try {
-      // Prepare saves for batch insert
-      const saves = this.pendingKindleImport.map(h => ({
-        user_id: this.user.id,
-        title: h.title,
-        author: h.author,
-        highlight: h.highlight,
-        site_name: 'Kindle',
-        source: 'kindle',
-        created_at: h.addedAt || new Date().toISOString(),
-      }));
-
-      // Insert in batches of 50 to avoid request size limits
-      const batchSize = 50;
-      for (let i = 0; i < saves.length; i += batchSize) {
-        const batch = saves.slice(i, i + batchSize);
-        const { error } = await this.supabase.from('saves').insert(batch);
-        if (error) throw error;
-      }
-
-      // Success - close modal and refresh
-      this.hideKindleImportModal();
-      this.loadSaves();
-
-      alert(`Successfully imported ${saves.length} highlights!`);
-
-    } catch (error) {
-      console.error('Error importing highlights:', error);
-      alert('Error importing highlights. Please try again.');
-    } finally {
-      confirmBtn.disabled = false;
-      confirmBtn.textContent = 'Import Highlights';
-    }
-  }
 
   escapeHtml(text) {
     if (!text) return '';

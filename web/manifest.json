@@ -1,7 +1,7 @@
 {
-  "name": "Stash",
-  "short_name": "Stash",
-  "description": "Your personal reading stash",
+  "name": "briefr",
+  "short_name": "briefr",
+  "description": "Your personal read-it-later app",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",
